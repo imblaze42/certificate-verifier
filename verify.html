@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="./ui.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <title>Verify a certificate | Certificate Verifier</title>
+  </head>
+
+  <body class="bg-neutral-50 text-neutral-950">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="Main navigation">
+        <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">✓</span>Certificate Verifier</a>
+        <div class="nav-actions">
+          <a class="nav-link" href="./index.html#portals">All portals</a>
+          <button class="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false" title="Toggle dark mode">
+            <span class="theme-label" aria-hidden="true">Dark mode</span>
+            <span class="theme-track" aria-hidden="true"></span>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main id="main-content" class="page-shell">
+      <p id="issuer-context"></p>
+      <div class="page-heading">
+        <h1>Verify a certificate</h1>
+        <p>Check a PDF, upload a verification QR image, or look up a certificate hash.</p>
+      </div>
+
+      <div class="surface mt-8 p-6 sm:p-8">
+        <label for="certificate-pdf" class="block font-medium">
+          Choose a certificate PDF
+        </label>
+        <input
+          id="certificate-pdf"
+          type="file"
+          accept=".pdf,application/pdf"
+          class="mt-4 block w-full text-sm file:mr-3 file:rounded-full file:bg-neutral-100 file:px-4 file:py-2"
+        />
+        <output
+          id="hash-result"
+          for="certificate-pdf"
+          aria-live="polite"
+          class="mt-4 block break-all font-mono text-sm text-neutral-700 whitespace-pre-line break-words"
+        ></output>
+        <div class="mt-6 border-t border-neutral-200 pt-6">
+          <label for="qr-upload" class="block font-medium"
+            >Upload QR image</label
+          >
+          <input
+            id="qr-upload"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            class="mt-3 block w-full text-sm file:mr-3 file:rounded-full file:bg-neutral-100 file:px-4 file:py-2"
+          />
+          <output
+            id="qr-upload-message"
+            aria-live="polite"
+            class="mt-2 block text-sm"
+          ></output>
+        </div>
+        <form id="hash-form" class="mt-6 border-t border-neutral-200 pt-6">
+          <label for="certificate-hash" class="block font-medium">
+            Or enter a certificate hash
+          </label>
+
+          <input
+            id="certificate-hash"
+            type="text"
+            required
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Paste the SHA-256 hash"
+            class="mt-3 w-full rounded-xl border border-neutral-300 px-4 py-3 font-mono text-sm"
+          />
+
+          <button
+            type="submit"
+            class="mt-3 rounded-full bg-neutral-950 px-5 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+          >
+            Check hash
+          </button>
+
+          <output
+            id="lookup-result"
+            aria-live="polite"
+            class="mt-3 block text-sm whitespace-pre-line break-words"
+          ></output>
+          <button
+            id="show-qr"
+            type="button"
+            class="mt-4 rounded-full border border-neutral-300 px-5 py-2 text-sm font-medium hover:bg-neutral-100"
+          >
+            Show QR code
+          </button>
+
+          <div id="qr-panel" hidden class="mt-4">
+            <canvas
+              id="qr-canvas"
+              aria-label="Certificate verification QR code"
+            ></canvas>
+            <a id="qr-link" class="mt-2 inline-block text-sm underline">
+              Open verification link
+            </a>
+            <a
+              id="download-qr"
+              class="mt-3 inline-block rounded-full bg-neutral-950 px-5 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+            >
+              Download QR
+            </a>
+          </div>
+
+          <p id="qr-message" aria-live="polite" class="mt-2 text-sm"></p>
+        </form>
+      </div>
+    </main>
+    <script type="module" src="./verify.js"></script>
+  </body>
+</html>

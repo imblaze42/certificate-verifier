@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="./ui.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <title>Certificate Verifier</title>
+  </head>
+  <body class="home">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="Main navigation">
+        <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">✓</span>Certificate Verifier</a>
+        <div class="nav-actions">
+          <a class="nav-link" href="#portals">Portals</a>
+          <button class="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false" title="Toggle dark mode">
+            <span class="theme-label" aria-hidden="true">Dark mode</span>
+            <span class="theme-track" aria-hidden="true"></span>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main id="main-content">
+      <section class="hero content-shell" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">Academic certificate registry</p>
+          <h1 id="hero-title">Verify an academic <span>certificate.</span></h1>
+          <p class="hero-description">Check whether an institution issued a certificate and whether it is still valid.</p>
+          <div class="hero-actions">
+            <a href="./verify.html" class="primary-action">Verify a certificate <span aria-hidden="true">↗</span></a>
+            <a href="#portals" class="secondary-action">Explore portals <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="hero-halo"></div>
+          <div class="certificate-back"></div>
+          <div class="certificate-preview">
+            <div class="certificate-top"><span></span><i>✓</i></div>
+            <div class="certificate-caption">Academic certificate</div>
+            <div class="certificate-line"></div>
+            <div class="certificate-line short"></div>
+            <div class="certificate-status"><span>✓</span> Example · Active</div>
+          </div>
+        </div>
+      </section>
+      <section id="portals" class="portals-section" aria-labelledby="portals-title">
+        <div class="content-shell">
+          <h2 id="portals-title">Choose your portal.</h2>
+          <div class="portal-grid">
+            <a class="portal-card" href="./admin.html"><h3>Admin</h3><p>Register students, issue certificates, and manage revocations.</p><span class="portal-arrow" aria-hidden="true">↗</span></a>
+            <a class="portal-card" href="./student.html"><h3>Student</h3><p>Sign in to view, verify, and download your certificates.</p><span class="portal-arrow" aria-hidden="true">↗</span></a>
+            <a class="portal-card" href="./verify.html"><h3>Verifier</h3><p>Check a certificate from a PDF, QR image, or SHA-256 hash.</p><span class="portal-arrow" aria-hidden="true">↗</span></a>
+          </div>
+          <details class="disclosure explainer">
+            <summary>How verification works</summary>
+            <div class="disclosure-body"><p>Issuing a certificate records its PDF fingerprint on the blockchain. The Verifier checks that fingerprint against the registry and shows whether the certificate is active or revoked.</p></div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

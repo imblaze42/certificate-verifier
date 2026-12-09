@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="./ui.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <title>Student Portal | Certificate Verifier</title>
+  </head>
+  <body class="bg-neutral-50 text-neutral-950">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="Main navigation">
+        <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">✓</span>Certificate Verifier</a>
+        <div class="nav-actions">
+          <a class="nav-link" href="./index.html#portals">All portals</a>
+          <button class="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false" title="Toggle dark mode">
+            <span class="theme-label" aria-hidden="true">Dark mode</span>
+            <span class="theme-track" aria-hidden="true"></span>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main id="main-content" class="page-shell">
+      <div class="page-heading">
+        <h1>Student portal</h1>
+        <p>Sign in with your roll number to view and download your certificates.</p>
+      </div>
+
+      <section class="surface mt-8 p-6 sm:p-8">
+        <div id="login-panel" hidden>
+          <form
+            id="student-login"
+            method="post"
+            action="/api/login"
+            class="grid gap-3"
+          >
+            <label for="student-roll">Roll number</label>
+            <input
+              id="student-roll"
+              name="roll"
+              autocomplete="username"
+              required
+              maxlength="30"
+              class="rounded-lg border px-3 py-2"
+            />
+
+            <label for="student-password">Password</label>
+            <input
+              id="student-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="256"
+              class="rounded-lg border px-3 py-2"
+            />
+
+            <button class="w-fit rounded-full bg-black px-5 py-2 text-white">
+              Log in
+            </button>
+          </form>
+        </div>
+
+        <div id="account-panel" hidden>
+          <p id="signed-in-student" class="font-medium"></p>
+          <button id="student-logout" type="button" class="mt-2 underline">
+            Log out
+          </button>
+        </div>
+
+        <p id="lookup-status" class="mt-4" role="status"></p>
+        <ul id="certificate-results" class="mt-4 space-y-3"></ul>
+      </section>
+    </main>
+
+    <script type="module">
+      import { readCertificateStatus } from "./registry-reader.mjs";
+
+      const certificateStatusLabels = {
+        0: "Unregistered",
+        1: "Active",
+        2: "Revoked",
+      };
+      const form = document.querySelector("#student-login");
+      const loginPanel = document.querySelector("#login-panel");
+      const accountPanel = document.querySelector("#account-panel");
+      const signedIn = document.querySelector("#signed-in-student");
+      const logoutButton = document.querySelector("#student-logout");
+      const status = document.querySelector("#lookup-status");
+      const results = document.querySelector("#certificate-results");
+      let certificateLoadId = 0;
+
+      async function authRequest(path, options) {
+        const response = await fetch(path, { ...options, cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Login server error.");
+        return data;
+      }
+
+      function showSession(student) {
+        const loadId = ++certificateLoadId;
+        loginPanel.hidden = Boolean(student);
+        accountPanel.hidden = !student;
+        results.replaceChildren();
+        status.textContent = "";
+
+        if (student) {
+          signedIn.textContent = `${student.name} · Roll ${student.roll}`;
+          showCertificates(loadId);
+        }
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const submit = form.querySelector("button");
+        const fields = new FormData(form);
+        submit.disabled = true;
+        status.textContent = "Logging in…";
+
+        try {
+          const { student } = await authRequest("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              roll: fields.get("roll"),
+              password: fields.get("password"),
+            }),
+          });
+          form.reset();
+          showSession(student);
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          submit.disabled = false;
+        }
+      });
+
+      logoutButton.addEventListener("click", async () => {
+        logoutButton.disabled = true;
+        try {
+          await authRequest("/api/logout", { method: "POST" });
+          showSession(null);
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          logoutButton.disabled = false;
+        }
+      });
+
+      async function showCertificates(loadId) {
+        status.textContent = "Loading certificates…";
+
+        try {
+          const { certificates } = await authRequest("/api/certificates");
+          if (loadId !== certificateLoadId) return;
+
+          for (const record of certificates) {
+            const row = document.createElement("li");
+            row.className = "student-certificate";
+            const title = document.createElement("h2");
+            title.textContent = record.fileName;
+            row.append(title);
+            const certificateStatus = document.createElement("p");
+            certificateStatus.className = "status-pill";
+            certificateStatus.textContent = "Checking status…";
+            row.append(certificateStatus);
+
+            readCertificateStatus(record.hash, record.issuer).then(
+              (value) => {
+                certificateStatus.textContent =
+                  certificateStatusLabels[value] ?? "Unknown status";
+                certificateStatus.dataset.state = String(value);
+              },
+              () => {
+                certificateStatus.textContent = "Status unavailable";
+              },
+            );
+
+            const link = document.createElement("a");
+            const url = new URL("./verify.html", location.href);
+            url.searchParams.set("hash", record.hash);
+            if (record.issuer) url.searchParams.set("issuer", record.issuer);
+            link.href = url.href;
+            link.className = "mt-1 block underline";
+            link.textContent = "Verify certificate";
+
+            const copyButton = document.createElement("button");
+            copyButton.type = "button";
+            copyButton.className = "mt-2 block underline";
+            copyButton.textContent = "Copy verification link";
+            copyButton.addEventListener("click", async () => {
+              try {
+                await navigator.clipboard.writeText(link.href);
+                copyButton.textContent = "Link copied";
+              } catch {
+                copyButton.textContent =
+                  "Copy failed. Open the verification link to copy it.";
+              }
+            });
+
+            const downloadButton = document.createElement("button");
+            downloadButton.type = "button";
+            downloadButton.className = "mt-2 block underline";
+            downloadButton.textContent = "Download PDF";
+            downloadButton.addEventListener("click", async () => {
+              downloadButton.disabled = true;
+              downloadButton.textContent = "Downloading…";
+
+              try {
+                const response = await fetch(
+                  `/api/certificates/${record.hash}/pdf`,
+                );
+                if (response.status === 401) {
+                  showSession(null);
+                  status.textContent = "Session expired. Log in again.";
+                  return;
+                }
+                if (!response.ok) throw new Error("Download failed.");
+
+                const objectUrl = URL.createObjectURL(await response.blob());
+                const downloadLink = document.createElement("a");
+                downloadLink.href = objectUrl;
+                downloadLink.download = record.fileName;
+                document.body.append(downloadLink);
+                downloadLink.click();
+                downloadLink.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+                downloadButton.textContent = "Download PDF";
+              } catch {
+                downloadButton.textContent = "Download failed. Try again.";
+              } finally {
+                downloadButton.disabled = false;
+              }
+            });
+
+            const qrButton = document.createElement("button");
+            qrButton.type = "button";
+            qrButton.className = "mt-2 block underline";
+            qrButton.textContent = "Show verification QR";
+
+            const qrCanvas = document.createElement("canvas");
+            qrCanvas.hidden = true;
+            qrCanvas.setAttribute(
+              "aria-label",
+              "Certificate verification QR code",
+            );
+
+            qrButton.addEventListener("click", async () => {
+              qrButton.disabled = true;
+              try {
+                const { default: QRCode } = await import("qrcode");
+                await QRCode.toCanvas(qrCanvas, link.href, { width: 180 });
+                qrCanvas.hidden = false;
+                qrButton.hidden = true;
+              } catch {
+                qrButton.textContent = "QR could not load. Try again.";
+              } finally {
+                qrButton.disabled = false;
+              }
+            });
+
+            row.append(link, copyButton, downloadButton, qrButton, qrCanvas);
+            results.append(row);
+          }
+
+          status.textContent = certificates.length
+            ? ""
+            : "No certificates yet.";
+        } catch (error) {
+          if (loadId === certificateLoadId) status.textContent = error.message;
+        }
+      }
+
+      try {
+        const { student } = await authRequest("/api/session");
+        showSession(student);
+      } catch {
+        showSession(null);
+        status.textContent =
+          "Could not check login. Make sure the login server is running.";
+      }
+    </script>
+  </body>
+</html>

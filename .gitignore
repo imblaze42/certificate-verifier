@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vercel/
+.env*
+/blockchain/artifacts/
+/blockchain/cache/
+*.local.html
+*.sqlite*
+*.db
+*.db-*
+*.pdf
+*.pem
+*.key
+*.pfx
+*.log

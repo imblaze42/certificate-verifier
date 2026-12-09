@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="./ui.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <title>Admin | Certificate Verifier</title>
+  </head>
+  <body class="min-h-screen bg-neutral-50 text-neutral-950">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="Main navigation">
+        <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">✓</span>Certificate Verifier</a>
+        <div class="nav-actions">
+          <a class="nav-link" href="./index.html#portals">All portals</a>
+          <button class="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false" title="Toggle dark mode">
+            <span class="theme-label" aria-hidden="true">Dark mode</span>
+            <span class="theme-track" aria-hidden="true"></span>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main id="main-content" class="page-shell">
+      <div class="page-heading"><h1>Admin portal</h1><p>Manage student accounts and the certificates you issue.</p></div>
+      <div class="admin-sections">
+      <details class="disclosure" id="issuer-wallet" open>
+        <summary>Issuer wallet</summary>
+        <div class="disclosure-body">
+        <button
+          id="connect-issuer"
+          type="button"
+          class="mt-4 rounded-full bg-black px-5 py-2 text-white"
+        >
+          Connect MetaMask
+        </button>
+        <p id="issuer-status" class="mt-2 break-all text-sm" role="status"></p>
+        <label id="local-signer-option" class="mt-4 block text-sm" hidden>
+          <input id="local-signer" type="checkbox" class="mr-2" />
+          Use local demo test account for issue and revoke
+        </label>
+        </div>
+      </details>
+      <details class="disclosure" id="student-registration-panel">
+        <summary>Student registration</summary>
+        <div class="disclosure-body">
+          <form id="student-registration" class="mt-4 grid gap-3">
+            <label>
+              Roll number
+              <input
+                name="roll"
+                required
+                maxlength="30"
+                class="mt-1 block w-full rounded-lg border px-3 py-2"
+              />
+            </label>
+            <label>
+              Student name
+              <input
+                name="name"
+                required
+                maxlength="80"
+                class="mt-1 block w-full rounded-lg border px-3 py-2"
+              />
+            </label>
+            <button class="w-fit rounded-full bg-black px-5 py-2 text-white">
+              Register student
+            </button>
+            <p id="student-registration-status" role="status"></p>
+          </form>
+        </div>
+      </details>
+      <details class="disclosure" id="student-records-panel">
+        <summary>Student records</summary>
+        <div class="disclosure-body">
+          <p id="student-records-status" class="mt-3 text-sm text-neutral-600" role="status"></p>
+          <ul id="student-records" class="mt-3 grid gap-2"></ul>
+        </div>
+      </details>
+      <details class="disclosure" id="certificate-actions">
+        <summary>Issue or revoke a certificate</summary>
+        <div class="disclosure-body">
+        <label for="certificate-student" class="mt-5 block font-medium">
+          Select student
+        </label>
+        <div class="student-select mt-2">
+          <select id="certificate-student" class="block w-full rounded-lg border px-3 py-2">
+            <option value="">Choose a registered student</option>
+          </select>
+        </div>
+        <p id="saved-certificate-count" class="mt-4 text-sm text-neutral-600">
+          Select a student to see their saved PDFs.
+        </p>
+        <ul id="saved-certificates" class="mt-2 space-y-2"></ul>
+        <p id="unregistered-pdf-hint" class="mt-2 text-sm text-neutral-600" hidden>
+          This PDF has no record on the current demo chain. Issue the original PDF if it should be active.
+        </p>
+        <p id="saved-certificate-result" class="mt-2 break-all text-sm" role="status"></p>
+        <label for="issue-pdf" class="mt-5 block font-medium"
+          >Certificate PDF</label
+        >
+        <input
+          id="issue-pdf"
+          type="file"
+          accept=".pdf,application/pdf"
+          class="mt-2 block w-full text-sm text-neutral-600 file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-neutral-300 file:bg-neutral-100 file:px-5 file:py-2 file:font-medium file:text-neutral-950 hover:file:bg-neutral-200"
+        />
+        <button
+          id="issue-certificate"
+          type="button"
+          class="mt-5 rounded-full bg-black px-5 py-2 text-white"
+        >
+          Issue certificate
+        </button>
+        <button
+          id="revoke-certificate"
+          type="button"
+          class="mt-5 rounded-full border border-neutral-300 px-5 py-2 hover:bg-neutral-100"
+        >
+          Revoke uploaded PDF
+        </button>
+        <p id="issue-result" class="mt-2 break-all text-sm" role="status"></p>
+        </div>
+      </details>
+      </div>
+      <a class="nav-link inline-block mt-6" href="./verify.html">Open verifier <span aria-hidden="true">↗</span></a>
+    </main>
+        <script type="module">
+          import { describeWalletError, requestDemoAccount, signDemoMessage, signHostedIssuerRequest } from "./demo-wallet.mjs";
+          import { studentRequestTypes } from "./issuer-signing.mjs";
+          import { readCertificateStatus } from "./registry-reader.mjs";
+
+          const form = document.querySelector("#student-registration");
+          const status = document.querySelector("#student-registration-status");
+          const recordsList = document.querySelector("#student-records");
+          const recordsStatus = document.querySelector("#student-records-status");
+          const studentSelect = document.querySelector("#certificate-student");
+          const registerButton = form.querySelector("button");
+
+          const loadButton = document.createElement("button");
+          loadButton.type = "button";
+          loadButton.className = "rounded-full bg-black px-5 py-2 text-white";
+          loadButton.textContent = "Load student records";
+          recordsStatus.before(loadButton);
+
+          let students = [];
+          let loadedIssuer = '';
+          const clearRecords = () => {
+            students = [];
+            loadedIssuer = '';
+            status.textContent = '';
+            showStudents();
+            recordsStatus.textContent = "";
+          };
+          window.ethereum?.on("accountsChanged", clearRecords);
+          const certificateList = document.querySelector("#saved-certificates");
+          const certificateCount = document.querySelector("#saved-certificate-count");
+          const unregisteredHint = document.querySelector("#unregistered-pdf-hint");
+
+          function showSavedCertificates() {
+            const student = students.find(({ roll }) => roll === studentSelect.value);
+            const certificates = student?.certificates ?? [];
+            certificateList.replaceChildren();
+            unregisteredHint.hidden = true;
+            certificateCount.textContent = student
+              ? certificates.length + (certificates.length === 1 ? " saved PDF" : " saved PDFs")
+              : "Select a student to see their saved PDFs.";
+
+            for (const { fileName, hash } of certificates) {
+              const row = document.createElement("li");
+              row.className = "admin-certificate";
+
+              const name = document.createElement("span");
+              name.className = "admin-certificate-name";
+              name.textContent = fileName;
+
+              const verify = document.createElement("a");
+              verify.href = "./verify.html?hash=" + encodeURIComponent(hash);
+              verify.className = "underline";
+              verify.textContent = "Verify";
+
+              const revoke = document.createElement("button");
+              revoke.type = "button";
+              revoke.className = "admin-revoke";
+              revoke.dataset.certificateHash = hash;
+              revoke.dataset.certificateName = fileName;
+              revoke.disabled = true;
+              revoke.textContent = "Checking status…";
+
+              row.append(name, verify, revoke);
+              certificateList.append(row);
+
+              readCertificateStatus(hash, loadedIssuer).then(
+                (state) => {
+                  if (!row.isConnected) return;
+                  revoke.disabled = state !== 1n;
+                  if (state === 0n) unregisteredHint.hidden = false;
+                  revoke.dataset.state = String(state);
+                  revoke.textContent = state === 1n ? "Revoke"
+                    : state === 2n ? "Revoked"
+                    : "Unregistered";
+                },
+                () => {
+                  revoke.textContent = "Status unavailable";
+                },
+              );
+            }
+          }
+
+          studentSelect.addEventListener("change", () => {
+            document.querySelector("#saved-certificate-result").textContent = "";
+            showSavedCertificates();
+          });
+
+          studentSelect.addEventListener("certificate-saved", ({ detail }) => {
+            if (detail.issuer !== loadedIssuer) return;
+            const student = students.find(({ roll }) => roll === detail.roll);
+            if (!student) return;
+            student.certificates ??= [];
+            if (!student.certificates.some(({ hash }) => hash === detail.hash)) {
+              student.certificates.push({ hash: detail.hash, fileName: detail.fileName });
+            }
+            showSavedCertificates();
+          });
+
+          studentSelect.addEventListener("certificate-status-changed", showSavedCertificates);
+
+          function showStudents() {
+            studentSelect.dataset.issuer = loadedIssuer;
+            const selectedRoll = studentSelect.value;
+            studentSelect.replaceChildren(
+              new Option("Choose a registered student", ""),
+            );
+            recordsList.replaceChildren();
+
+            for (const student of students) {
+              const label = `${student.roll} — ${student.name}`;
+              studentSelect.add(new Option(label, student.roll));
+
+              const row = document.createElement("li");
+              row.textContent = label;
+              recordsList.append(row);
+            }
+
+            studentSelect.value = students.some(
+              (student) => student.roll === selectedRoll,
+            )
+              ? selectedRoll
+              : "";
+            showSavedCertificates();
+          }
+
+          async function studentRequest(payload) {
+            const response = await fetch("/api/issuer/students", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+
+            const data = await response.json();
+            if (!response.ok)
+              throw new Error(data.error || "Student request failed.");
+            return data;
+          }
+
+          async function signedStudentRequest(
+            challengePayload,
+            action,
+            prompt,
+            output = status,
+          ) {
+            const account = await requestDemoAccount();
+            const { challengeId, message, typedData } =
+              await studentRequest(challengePayload);
+            output.textContent = prompt;
+            let signature;
+            try {
+              signature = typedData
+                ? await signHostedIssuerRequest(account, studentRequestTypes, typedData)
+                : await signDemoMessage(account, message);
+            } catch (error) {
+              throw new Error(describeWalletError(error,
+                "MetaMask could not sign. Open the extension and check the selected demo issuer account."));
+            }
+
+            const result = await studentRequest({ action, challengeId, signature });
+            return result;
+          }
+
+          function setBusy(busy) {
+            registerButton.disabled = loadButton.disabled = busy;
+          }
+
+          function showError(error, output = status) {
+            output.textContent = describeWalletError(error);
+          }
+
+          loadButton.addEventListener("click", async () => {
+            setBusy(true);
+            recordsStatus.textContent = "Preparing student records request…";
+
+            try {
+              const data = await signedStudentRequest(
+                { action: "list-challenge" },
+                "list",
+                "Sign the student records request in MetaMask.",
+                recordsStatus,
+              );
+
+              loadedIssuer = data.workspace || "";
+              students = data.students;
+              showStudents();
+              recordsStatus.textContent = students.length
+                ? "Student records loaded."
+                : "No students registered yet.";
+            } catch (error) {
+              showError(error, recordsStatus);
+            } finally {
+              setBusy(false);
+            }
+          });
+
+          form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const fields = new FormData(form);
+            const roll = String(fields.get("roll") ?? "")
+              .trim()
+              .toUpperCase();
+            const name = String(fields.get("name") ?? "").trim();
+
+            if (!roll || !name) {
+              status.textContent = "Enter a roll number and student name.";
+              return;
+            }
+
+            setBusy(true);
+            status.textContent = "Preparing student registration…";
+
+            try {
+              const account = await signedStudentRequest(
+                { action: "challenge", roll, name },
+                "register",
+                "Sign the student registration message in MetaMask.",
+              );
+
+              if (account.workspace !== undefined && loadedIssuer !== account.workspace) {
+                students = [];
+                loadedIssuer = account.workspace;
+              }
+              students = students.filter(
+                (student) => student.roll !== account.roll,
+              );
+              students.push({ roll: account.roll, name: account.name });
+              showStudents();
+              form.reset();
+
+              status.textContent = "Login account created for roll " + account.roll + ". Generated password: " + account.password;
+            } catch (error) {
+              showError(error);
+            } finally {
+              setBusy(false);
+            }
+          });
+        </script>
+    <script type="module">
+      import { BrowserProvider, Contract, JsonRpcProvider } from "ethers";
+      import { connectDemoWallet, describeWalletError, requestDemoAccount, signDemoMessage, signHostedIssuerRequest } from "./demo-wallet.mjs";
+      import { certificateUploadTypes } from "./issuer-signing.mjs";
+      import {
+        hostedChainId, hostedChainName, hostedPdfLimit, hostedRegistryAddress,
+        hostedRegistryFirstBlock, hostedRpcUrl, isLocalHostname, openRegistryAddress, openRegistryFirstBlock,
+        localChainHex, localChainId, registryAddress as localRegistryAddress, rpcUrl as localRpcUrl,
+      } from "./registry-config.mjs";
+      import { waitForDemoReceipt } from "./demo-transaction.mjs";
+
+      const button = document.querySelector("#connect-issuer");
+      const status = document.querySelector("#issuer-status");
+      const issueButton = document.querySelector("#issue-certificate");
+      const revokeButton = document.querySelector("#revoke-certificate");
+      const pdfInput = document.querySelector("#issue-pdf");
+      const result = document.querySelector("#issue-result");
+
+      const localSignerOption = document.querySelector("#local-signer-option");
+      const localSigner = document.querySelector("#local-signer");
+      const isLocalPortal = isLocalHostname(location.hostname);
+      const chainId = isLocalPortal ? localChainId : hostedChainId;
+      const sharedRegistry = !isLocalPortal && Boolean(openRegistryAddress);
+      const registryAddress = isLocalPortal ? localRegistryAddress : openRegistryAddress || hostedRegistryAddress;
+      const rpcUrl = isLocalPortal ? localRpcUrl : hostedRpcUrl;
+      const pdfLimit = isLocalPortal ? 10 * 1024 * 1024 : hostedPdfLimit;
+      if (!isLocalPortal) {
+        status.textContent = "Network: " + hostedChainName + ". Use dummy student data for this demo.";
+      }
+      const localSignerPreference = "certificate-verifier:hardhat-test-signer";
+      if (isLocalPortal) {
+        localSignerOption.hidden = false;
+        localSigner.checked =
+          localStorage.getItem(localSignerPreference) === "true";
+        localSigner.addEventListener("change", () => {
+          localStorage.setItem(
+            localSignerPreference,
+            String(localSigner.checked),
+          );
+        });
+      }
+
+      issueButton.addEventListener("click", () => updateCertificate("issue"));
+      revokeButton.addEventListener("click", () => updateCertificate("revoke"));
+      pdfInput.addEventListener("change", () => {
+        result.textContent = "";
+      });
+
+      document.querySelector("#saved-certificates").addEventListener("click", (event) => {
+        const control = event.target.closest("button[data-certificate-hash]");
+        const hash = control?.dataset.certificateHash;
+        if (!control || control.disabled || !/^0x[0-9a-fA-F]{64}$/.test(hash)) return;
+        updateCertificate("revoke", { hash, name: control.dataset.certificateName });
+      });
+
+      async function waitForChainCheckpoint(blockNumber) {
+        if (!isLocalPortal) return;
+        const deadline = Date.now() + 6000;
+        while (Date.now() < deadline) {
+          try {
+            const response = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(1500) });
+            if (response.ok) {
+              const { chainId, savedBlock } = await response.json();
+              if (chainId === localChainHex && Number.isSafeInteger(savedBlock) && savedBlock >= blockNumber) return;
+            }
+          } catch {
+            // The local service may be finishing the current state write.
+          }
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        throw new Error("The registry transaction was confirmed, but its disk checkpoint could not be verified. Keep npm run dev running and check its terminal.");
+      }
+
+      async function findIssueEvent(registry, provider, hash, issuer) {
+        const filter = sharedRegistry
+          ? registry.filters.CertificateIssued(issuer, hash)
+          : registry.filters.CertificateIssued(hash);
+        const firstBlock = sharedRegistry ? openRegistryFirstBlock : hostedRegistryFirstBlock;
+        if (isLocalPortal) return (await registry.queryFilter(filter, 0, "latest"))[0];
+
+        for (let end = await provider.getBlockNumber(); end >= firstBlock; end -= 10000) {
+          const start = Math.max(firstBlock, end - 9999);
+          const [event] = await registry.queryFilter(filter, start, end);
+          if (event) return event;
+        }
+      }
+
+      async function updateCertificate(action, savedCertificate) {
+        if (issueButton.disabled) return;
+
+        const result = savedCertificate
+          ? document.querySelector("#saved-certificate-result")
+          : document.querySelector("#issue-result");
+        const file = savedCertificate ?? pdfInput.files[0];
+        const studentSelect = document.querySelector("#certificate-student");
+        const studentRoll = studentSelect.value;
+
+        if (!file) {
+          result.textContent = "Choose a certificate PDF first.";
+          return;
+        }
+
+        if (action === "issue" && !studentRoll) {
+          result.textContent = "Select a registered student first.";
+          return;
+        }
+
+        if (action === "issue" && file.size > pdfLimit) {
+          result.textContent = isLocalPortal ? "Choose a PDF up to 10 MB." : "Choose a PDF up to 3 MiB.";
+          return;
+        }
+
+        issueButton.disabled = revokeButton.disabled = true;
+        pdfInput.disabled = studentSelect.disabled = true;
+        const useLocalSigner = isLocalPortal && localSigner.checked;
+        const chainProvider = new JsonRpcProvider(rpcUrl, undefined, { cacheTimeout: -1 });
+        let walletAccount;
+        let issuedTransactionHash;
+        let issuedBlock;
+        let failureHint = isLocalPortal
+          ? "The demo chain could not complete this request. Check the npm run dev terminal."
+          : "Sepolia could not complete this request. Try again in a moment.";
+
+        try {
+          if (!useLocalSigner) {
+            failureHint = isLocalPortal ? "Connect MetaMask to Certificate Verifier Demo." : "Connect MetaMask to Sepolia.";
+            walletAccount = await requestDemoAccount();
+          }
+
+          const provider = useLocalSigner ? chainProvider : new BrowserProvider(walletAccount.wallet);
+          if ((await provider.getNetwork()).chainId !== chainId) {
+            throw new Error(isLocalPortal ? "Start the local demo chain with npm run dev." : "Switch MetaMask to Sepolia.");
+          }
+
+          const signer = await provider.getSigner(walletAccount?.account ?? 0);
+          const registry = new Contract(
+            registryAddress,
+            [
+              "function issuer() view returns (address)",
+              sharedRegistry
+                ? "function statusOf(address,bytes32) view returns (uint8)"
+                : "function statusOf(bytes32) view returns (uint8)",
+              "function issue(bytes32)",
+              "function revoke(bytes32)",
+              sharedRegistry
+                ? "event CertificateIssued(address indexed issuer,bytes32 indexed certificateHash)"
+                : "event CertificateIssued(bytes32 indexed certificateHash)",
+            ],
+            signer,
+          );
+
+          const issuer = sharedRegistry ? await signer.getAddress() : await registry.issuer();
+          if (sharedRegistry && action === "issue" && studentSelect.dataset.issuer !== issuer.toLowerCase()) {
+            throw new Error("Load student records for the selected issuer wallet before issuing.");
+          }
+          if (
+            (await signer.getAddress()).toLowerCase() !== issuer.toLowerCase()
+          ) {
+            throw new Error("Select the registry issuer account.");
+          }
+
+          let hash = savedCertificate?.hash;
+          if (!hash) {
+            result.textContent = "Checking PDF…";
+            const bytes = await file.arrayBuffer();
+            if (
+              action === "issue" &&
+              !new TextDecoder().decode(bytes.slice(0, 1024)).includes("%PDF-")
+            ) {
+              throw new Error("Choose a valid PDF file.");
+            }
+
+            const digest = await crypto.subtle.digest("SHA-256", bytes);
+            hash = "0x" + Array.from(new Uint8Array(digest), (byte) =>
+              byte.toString(16).padStart(2, "0"),
+            ).join("");
+          }
+
+          const state = sharedRegistry ? await registry.statusOf(issuer, hash) : await registry.statusOf(hash);
+          if (state === 2n) {
+            studentSelect.dispatchEvent(new Event("certificate-status-changed"));
+            throw new Error("This PDF has already been revoked.");
+          }
+
+          if (action === "revoke") {
+            if (state !== 1n) throw new Error("This PDF has not been issued.");
+            if (
+              !window.confirm(`Revoke ${file.name}? This cannot be undone.`)
+            ) {
+              result.textContent = "Revocation cancelled.";
+              return;
+            }
+          }
+
+          if (action === "issue" && state === 1n) {
+            if (
+              !window.confirm(
+                `This PDF is already issued. Save it for roll ${studentRoll}?`,
+              )
+            ) {
+              result.textContent = "Save cancelled.";
+              return;
+            }
+
+            const event = await findIssueEvent(registry.connect(chainProvider), chainProvider, hash, issuer);
+            issuedTransactionHash = event?.transactionHash;
+            issuedBlock = event?.blockNumber;
+            if (!issuedTransactionHash) {
+              throw new Error("Could not find the original issue transaction.");
+            }
+          } else {
+            if (
+              useLocalSigner &&
+              action === "issue" &&
+              !window.confirm(
+                `Issue ${file.name} using the local demo test account?`,
+              )
+            ) {
+              result.textContent = "Issuance cancelled.";
+              return;
+            }
+
+            result.textContent = useLocalSigner
+              ? "Submitting to the local demo chain…"
+              : `Confirm the ${action} transaction in MetaMask.`;
+            failureHint = useLocalSigner
+              ? "The local demo transaction failed. Check the npm run dev terminal."
+              : "MetaMask could not submit the transaction. Check the selected network and wallet permissions.";
+            const tx = isLocalPortal
+              ? await registry[action](hash, { nonce: await chainProvider.getTransactionCount(issuer, "pending") })
+              : await registry[action](hash);
+            result.textContent = "Waiting for confirmation…";
+            const receipt = isLocalPortal
+              ? await waitForDemoReceipt(chainProvider, tx)
+              : await tx.wait(1, 90_000);
+            if (receipt?.status !== 1) throw new Error("The registry transaction did not confirm successfully.");
+            studentSelect.dispatchEvent(new Event("certificate-status-changed"));
+
+            if (action === "revoke") {
+              if (isLocalPortal) result.textContent = "Revocation confirmed. Saving chain state…";
+              await waitForChainCheckpoint(receipt.blockNumber);
+              result.textContent = `Certificate revoked. Transaction: ${receipt.hash}`;
+              return;
+            }
+            issuedTransactionHash = receipt.hash;
+            issuedBlock = receipt.blockNumber;
+          }
+
+          if (isLocalPortal) result.textContent = "Issuance confirmed. Saving chain state…";
+          await waitForChainCheckpoint(issuedBlock);
+          result.textContent = useLocalSigner
+            ? "Signing the upload request…"
+            : "Certificate issued. Sign the save request in MetaMask.";
+
+          failureHint = "The PDF save could not be completed. Check the wallet and try again.";
+          await saveToStudentPortal(
+            walletAccount ? (message) => signDemoMessage(walletAccount, message) : (message) => signer.signMessage(message),
+            file,
+            studentRoll,
+            hash,
+            issuedTransactionHash,
+            walletAccount,
+          );
+          studentSelect.dispatchEvent(new CustomEvent("certificate-saved", {
+            detail: { roll: studentRoll, hash, fileName: file.name, issuer: sharedRegistry ? issuer.toLowerCase() : "" },
+          }));
+          result.textContent = `Certificate saved for roll ${studentRoll}. Transaction: ${issuedTransactionHash}`;
+        } catch (error) {
+          const detail = describeWalletError(error, failureHint);
+
+          result.textContent = issuedTransactionHash
+            ? `PDF issued on-chain. Save failed: ${detail} Click Issue certificate again to retry saving.`
+            : detail;
+        } finally {
+          chainProvider.destroy();
+          issueButton.disabled = revokeButton.disabled = false;
+          pdfInput.disabled = studentSelect.disabled = false;
+        }
+      }
+
+      async function saveToStudentPortal(
+        signMessage,
+        file,
+        roll,
+        hash,
+        transactionHash,
+        walletAccount,
+      ) {
+        const message = [
+          "Certificate Verifier: save issued PDF",
+          "Chain: " + chainId,
+          `Registry: ${registryAddress}`,
+          `Details: ${JSON.stringify([roll, file.name, hash, transactionHash])}`,
+        ].join("\n");
+        const expiresAt = Math.floor(Date.now() / 1000) + 240;
+        const signature = isLocalPortal
+          ? await signMessage(message)
+          : await signHostedIssuerRequest(walletAccount, certificateUploadTypes, {
+              site: location.origin,
+              studentRoll: roll,
+              fileName: file.name,
+              pdfHash: hash,
+              issueTransaction: transactionHash,
+              expiresAt,
+            });
+
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Could not read the PDF."));
+          reader.readAsDataURL(file);
+        });
+        const pdfBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+
+        const response = await fetch("/api/issuer/certificates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roll,
+            fileName: file.name,
+            transactionHash,
+            pdfBase64,
+            signature,
+            ...(isLocalPortal ? {} : { expiresAt }),
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || "Could not save the PDF.");
+      }
+      button.addEventListener("click", async () => {
+        const wallet = window.ethereum;
+        if (!wallet) {
+          status.textContent =
+            "Open this page in the browser with MetaMask installed.";
+          return;
+        }
+
+        button.disabled = true;
+        status.textContent = "Connecting…";
+
+        try {
+          const provider = await connectDemoWallet();
+
+          const account = await (await provider.getSigner()).getAddress();
+          const registry = new Contract(
+            registryAddress,
+            ["function issuer() view returns (address)"],
+            provider,
+          );
+          const issuer = sharedRegistry ? account : await registry.issuer();
+
+          status.textContent =
+            account.toLowerCase() === issuer.toLowerCase()
+              ? "Issuer connected · " + account
+              : "Select the issuer account in MetaMask, then connect again.";
+        } catch (error) {
+          status.textContent = describeWalletError(error, isLocalPortal ? "Could not verify the issuer. Check that the demo node is running." : "Could not verify the issuer on Sepolia.");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      function resetStatus() {
+        status.textContent = "Wallet changed. Click Connect MetaMask again.";
+      }
+
+      window.ethereum?.on("accountsChanged", resetStatus);
+      window.ethereum?.on("chainChanged", resetStatus);
+    </script>
+  </body>
+</html>

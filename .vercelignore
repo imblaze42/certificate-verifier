@@ -1,0 +1,13 @@
+.env*
+.vercel
+.git
+node_modules
+dist
+blockchain
+*.local.html
+*.sqlite*
+*.key
+*.pem
+*.pfx
+server/*
+!server/hosted-*.mjs
